@@ -17,14 +17,16 @@
 
 ## Reported, NOT fixed (out of scope for Phase 1)
 - Login rate limiter is one global limiter (5 burst, 1/min refill), not per client: anyone can lock everybody out of login.
-- Login returns different errors for unknown user and wrong password? Both use USER_NOT_EXIST_OR_PWD_INVALID, but the
-  unknown-user path skips the MD5 compare, so timing differs. (Register reports USER_EXIST for taken names.)
+- Login for an unknown user and for a wrong password return the same body (code 10013), but the unknown-user path
+  returns before the MD5 compare, so the two are distinguishable by timing. Usernames are also listed to anyone by the
+  public `GET /v1/users/name`, and registering an existing name answers USER_EXIST.
 - Passwords are stored as unsalted MD5.
 - Register "key": it is handed out by the unauthenticated `GET /v1/users/status` for anyone while no user exists, held in
   memory only, and is the sole gate to creating the first admin. `UserRegisterHash` is a plain map shared by handlers
   without a lock (data race).
-- `EventListen` (route/event_listen.go): after a websocket read error it keeps going with `n == 0`, and `*event.Uuid`
-  is dereferenced when the event has no uuid, which panics (nil pointer). It also retries the connection only 1000 times.
+- `EventListen` (route/event_listen.go): after a websocket read error it keeps going with `n == 0` and then
+  dereferences `*event.Uuid` (nil), so the service panics whenever the message bus restarts (seen on the replica;
+  systemd restarts it and the listener reconnects). It also retries the initial connection only 1000 times.
 - `PutUserAvatar` calls `log.Fatal` on a bad image, which kills the whole service.
 - The JWT key pair is generated in memory at every start, so all tokens become invalid after a restart (existing design).
 
