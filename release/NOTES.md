@@ -1,4 +1,4 @@
-# CasaOS-UserService v0.4.18 (Phase 1 security release, based on v0.4.8)
+# MyCasa-UserService v0.4.18 (security release, based on v0.4.8)
 
 ## What changed
 - Built with Go 1.26.12; `go` directive is now 1.26.0 (required by kin-openapi v0.149.0).
@@ -15,7 +15,7 @@
 - Behaviour is otherwise unchanged. One visible difference: a tokenless/invalid request to a v2 route returns 401 with
   the echo-jwt message ("invalid or expired jwt") instead of "Unauthorized". Status code is the same.
 
-## Reported, NOT fixed (out of scope for Phase 1)
+## Reported, NOT fixed (out of scope for this release)
 - Login rate limiter is one global limiter (5 burst, 1/min refill), not per client: anyone can lock everybody out of login.
 - Login for an unknown user and for a wrong password return the same body (code 10013), but the unknown-user path
   returns before the MD5 compare, so the two are distinguishable by timing. Usernames are also listed to anyone by the
