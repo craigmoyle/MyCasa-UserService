@@ -13,7 +13,8 @@ import (
 )
 
 func InitRouter() *gin.Engine {
-	r := gin.Default()
+	r := gin.New()
+	r.Use(ginLogger(logOutput), gin.Recovery())
 	r.Use(middleware.Cors())
 	// r.Use(middleware.WriteLog())
 	r.Use(gzip.Gzip(gzip.DefaultCompression))
