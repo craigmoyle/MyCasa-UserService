@@ -6,10 +6,11 @@ User service handles users, login and tokens for CasaOS: registration of the fir
 
 ## Version
 
-v0.4.18, based on upstream tag `v0.4.8`. Release: [v0.4.18](https://github.com/craigmoyle/MyCasa-UserService/releases/tag/v0.4.18); asset `linux-amd64-casaos-user-service-v0.4.18.tar.gz` (with a `.sha256` file next to it).
+v0.4.19, based on upstream tag `v0.4.8`. Release: [v0.4.19](https://github.com/craigmoyle/MyCasa-UserService/releases/tag/v0.4.19); asset `linux-amd64-casaos-user-service-v0.4.19.tar.gz` (with a `.sha256` file next to it). Earlier: v0.4.18 (dependency uplift).
 
 ## What MyCasa changed
 
+- **Request log (v0.4.19).** The request log no longer records the URL query, so a login token passed as `?token=` is not written to the journal.
 - Dependencies raised, Go 1.26.12. govulncheck went from 22 reachable, 24 package-level and 27 module-level findings to none. gorm and the sqlite driver are unchanged, so the database format is untouched.
 - Echo 4.10 to 4.16.6 with `echo-jwt`. The v2 router skips JWT for loopback callers, so it now sets `e.IPExtractor` (trusting only loopback). Regression tests: `route/v2_test.go`.
 - One visible difference: a tokenless v2 request gets 401 with the echo-jwt message instead of "Unauthorized". The status code is the same.
