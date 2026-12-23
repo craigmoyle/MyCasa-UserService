@@ -1,3 +1,10 @@
+# Unreleased: the request log no longer carries `?token=`
+
+- The v2 router used Echo's default logger, which writes the whole request URI, so a token passed as `?token=` went into the
+  journal. `route/logger.go` (as in MyCasa core) logs the path only and redacts `token|key|password|secret|authorization=`.
+- The v1 (gin) router used gin's default logger, which also logs the query (`?token=` on `/v1/...`). Same redaction there.
+- Tests: `route/logger_test.go` (failed on the old loggers first).
+
 # MyCasa-UserService v0.4.18 (security release, based on v0.4.8)
 
 ## What changed
