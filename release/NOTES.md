@@ -18,7 +18,7 @@
   and uses echo-jwt (`echo_middleware.JWT*` was removed from Echo). Regression tests: `route/v2_test.go`.
   v1 (gin) has no loopback skipper: its JWT is always enforced, and no handler uses ClientIP.
 - The message bus client is generated from the MessageBus v0.4.4-3-alpha2 openapi (was `main`, which moves).
-- Upstream workflows renamed `*.yml.disabled`; `release-craig.yml` builds and uploads the tarball.
+- Upstream workflows removed; `release-craig.yml` builds and uploads the tarball.
 - Behaviour is otherwise unchanged. One visible difference: a tokenless/invalid request to a v2 route returns 401 with
   the echo-jwt message ("invalid or expired jwt") instead of "Unauthorized". Status code is the same.
 
