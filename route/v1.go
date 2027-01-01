@@ -28,7 +28,6 @@ func InitRouter() *gin.Engine {
 
 	r.POST("/v1/users/register", v1.PostUserRegister)
 	r.POST("/v1/users/login", v1.PostUserLogin)
-	r.GET("/v1/users/name", v1.GetUserAllUsername) // all/name
 	r.POST("/v1/users/refresh", v1.PostUserRefreshToken)
 	// No short-term modifications
 	r.GET("/v1/users/image", v1.GetUserImage)
@@ -53,19 +52,11 @@ func InitRouter() *gin.Engine {
 
 			v1UsersGroup.GET("/current/custom/:key", v1.GetUserCustomConf)
 			v1UsersGroup.POST("/current/custom/:key", v1.PostUserCustomConf)
-			v1UsersGroup.DELETE("/current/custom/:key", v1.DeleteUserCustomConf)
 
-			v1UsersGroup.POST("/current/image/:key", v1.PostUserUploadImage)
 			v1UsersGroup.PUT("/current/image/:key", v1.PutUserImage)
-			// v1UserGroup.POST("/file/image/:key", v1.PostUserFileImage)
-			v1UsersGroup.DELETE("/current/image", v1.DeleteUserImage)
 
 			v1UsersGroup.PUT("/avatar", v1.PutUserAvatar)
 			v1UsersGroup.GET("/avatar", v1.GetUserAvatar)
-
-			v1UsersGroup.DELETE("/:id", v1.DeleteUser)
-			v1UsersGroup.GET("/:username", v1.GetUserInfoByUsername)
-			v1UsersGroup.DELETE("", v1.DeleteUserAll)
 		}
 	}
 
