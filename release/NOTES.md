@@ -7,6 +7,10 @@
 
 # MyCasa-UserService v0.4.18 (security release, based on v0.4.8)
 
+## v0.4.20
+
+Redundant code removed: nothing you used changes.
+
 ## What changed
 - Built with Go 1.26.12; `go` directive is now 1.26.0 (required by kin-openapi v0.149.0).
 - Dependencies raised so govulncheck reports nothing (before: 22 reachable, 24 package-level, 27 module-level).
