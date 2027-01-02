@@ -8,15 +8,15 @@ import (
 	"image"
 	"image/png"
 	"io"
-	"log"
+	"io/fs"
 	"net/http"
 	url2 "net/url"
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/IceWhaleTech/CasaOS-Common/external"
@@ -39,6 +39,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+var registerLock sync.Mutex
+
 // @Summary register user
 // @Router /user/register/ [post]
 func PostUserRegister(c *gin.Context) {
@@ -48,6 +50,11 @@ func PostUserRegister(c *gin.Context) {
 	username := json["username"]
 	pwd := json["password"]
 	key := json["key"]
+
+	// one lock for the key map and for "no user yet" → create
+	registerLock.Lock()
+	defer registerLock.Unlock()
+
 	if _, ok := service.UserRegisterHash[key]; !ok {
 		c.JSON(common_err.CLIENT_ERROR,
 			model.Result{Success: common_err.KEY_NOT_EXIST, Message: common_err.GetMsg(common_err.KEY_NOT_EXIST)})
@@ -64,8 +71,8 @@ func PostUserRegister(c *gin.Context) {
 			model.Result{Success: common_err.PWD_IS_TOO_SIMPLE, Message: common_err.GetMsg(common_err.PWD_IS_TOO_SIMPLE)})
 		return
 	}
-	oldUser := service.MyService.User().GetUserInfoByUserName(username)
-	if oldUser.Id > 0 {
+	// a key handed out before the first account existed must not create a second one
+	if service.MyService.User().GetUserCount() > 0 {
 		c.JSON(common_err.CLIENT_ERROR,
 			model.Result{Success: common_err.USER_EXIST, Message: common_err.GetMsg(common_err.USER_EXIST)})
 		return
@@ -91,7 +98,37 @@ func PostUserRegister(c *gin.Context) {
 	c.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS)})
 }
 
-var limiter = rate.NewLimiter(rate.Every(time.Minute), 5)
+const loginBurst = 5
+
+var (
+	loginLock     sync.Mutex
+	loginLimiters = map[string]*rate.Limiter{} // by client IP
+)
+
+func allowLogin(ip string) bool {
+	loginLock.Lock()
+	defer loginLock.Unlock()
+	limiter, ok := loginLimiters[ip]
+	if !ok {
+		if len(loginLimiters) >= 1024 {
+			// a refilled limiter is the same as a new one, so dropping it loses nothing
+			for k, v := range loginLimiters {
+				if v.Tokens() >= loginBurst {
+					delete(loginLimiters, k)
+				}
+			}
+		}
+		limiter = rate.NewLimiter(rate.Every(time.Minute), loginBurst)
+		loginLimiters[ip] = limiter
+	}
+	return limiter.Allow()
+}
+
+func resetLoginLimit(ip string) {
+	loginLock.Lock()
+	defer loginLock.Unlock()
+	delete(loginLimiters, ip)
+}
 
 // @Summary login
 // @Produce  application/json
@@ -102,16 +139,6 @@ var limiter = rate.NewLimiter(rate.Every(time.Minute), 5)
 // @Success 200 {string} string "ok"
 // @Router /user/login [post]
 func PostUserLogin(c *gin.Context) {
-
-	if !limiter.Allow() {
-		c.JSON(common_err.TOO_MANY_REQUEST,
-			model.Result{
-				Success: common_err.TOO_MANY_LOGIN_REQUESTS,
-				Message: common_err.GetMsg(common_err.TOO_MANY_LOGIN_REQUESTS),
-			})
-		return
-	}
-
 	json := make(map[string]string)
 	c.ShouldBind(&json)
 
@@ -124,6 +151,14 @@ func PostUserLogin(c *gin.Context) {
 			model.Result{
 				Success: common_err.CLIENT_ERROR,
 				Message: common_err.GetMsg(common_err.INVALID_PARAMS),
+			})
+		return
+	}
+	if !allowLogin(c.ClientIP()) {
+		c.JSON(common_err.TOO_MANY_REQUEST,
+			model.Result{
+				Success: common_err.TOO_MANY_LOGIN_REQUESTS,
+				Message: common_err.GetMsg(common_err.TOO_MANY_LOGIN_REQUESTS),
 			})
 		return
 	}
@@ -148,8 +183,7 @@ func PostUserLogin(c *gin.Context) {
 		}
 	}
 
-	// clean limit
-	limiter = rate.NewLimiter(rate.Every(time.Minute), 5)
+	resetLoginLimit(c.ClientIP())
 
 	privateKey, _ := service.MyService.User().GetKeyPair()
 
@@ -213,7 +247,8 @@ func PutUserAvatar(c *gin.Context) {
 	// 将字节数组转为图片
 	img, _, err := image.Decode(strings.NewReader(string(decodeData)))
 	if err != nil {
-		log.Fatal(err)
+		c.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.INVALID_PARAMS, Message: err.Error()})
+		return
 	}
 
 	ext := ".png"
@@ -516,41 +551,62 @@ func PutUserImage(c *gin.Context) {
  * @method:GET
  * @router:/user/image/:id
  */
+// No token: the UI sends none (login page avatar, wallpaper in a CSS url()), so only images in user folders are served.
 func GetUserImage(c *gin.Context) {
 	filePath := c.Query("path")
 	if len(filePath) == 0 {
 		c.JSON(http.StatusNotFound, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS)})
 		return
 	}
-	absFilePath, err := filepath.Abs(filepath.Clean(filePath))
+	image, info, err := openUserFile(filePath)
 	if err != nil {
-		c.JSON(http.StatusNotFound, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS)})
-		return
-	}
-	if !file.Exists(absFilePath) {
 		c.JSON(http.StatusNotFound, model.Result{Success: common_err.FILE_DOES_NOT_EXIST, Message: common_err.GetMsg(common_err.FILE_DOES_NOT_EXIST)})
 		return
 	}
-	if !strings.Contains(absFilePath, config.AppInfo.UserDataPath) {
-		c.JSON(http.StatusNotFound, model.Result{Success: common_err.INSUFFICIENT_PERMISSIONS, Message: common_err.GetMsg(common_err.INSUFFICIENT_PERMISSIONS)})
-		return
-	}
+	defer image.Close()
 
-	matched, err := regexp.MatchString(`^/var/lib/casaos/\d`, absFilePath)
-	if err != nil {
-		c.JSON(http.StatusNotFound, model.Result{Success: common_err.INSUFFICIENT_PERMISSIONS, Message: common_err.GetMsg(common_err.INSUFFICIENT_PERMISSIONS)})
+	// by content, not by name: a settings file is not served, and an image called x.html is not sent as HTML
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(image, head)
+	contentType := http.DetectContentType(head[:n])
+	if !strings.HasPrefix(contentType, "image/") {
+		c.JSON(http.StatusNotFound, model.Result{Success: common_err.NOT_IMAGE, Message: common_err.GetMsg(common_err.NOT_IMAGE)})
 		return
 	}
-	if !matched {
-		c.JSON(http.StatusNotFound, model.Result{Success: common_err.INSUFFICIENT_PERMISSIONS, Message: common_err.GetMsg(common_err.INSUFFICIENT_PERMISSIONS)})
-		return
-	}
-
-	fileName := path.Base(absFilePath)
 
 	// @tiger - RESTful 规范下不应该返回文件本身内容，而是返回文件的静态URL，由前端去解析
-	c.Header("Content-Disposition", "attachment; filename*=utf-8''"+url2.PathEscape(fileName))
-	c.File(absFilePath)
+	c.Header("Content-Type", contentType)
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Content-Disposition", "attachment; filename*=utf-8''"+url2.PathEscape(info.Name()))
+	http.ServeContent(c.Writer, c.Request, info.Name(), info.ModTime(), image)
+}
+
+// openUserFile opens a regular file in <UserDataPath>/<user id>/. os.Root refuses ".." and symlinks leaving that folder.
+func openUserFile(filePath string) (*os.File, os.FileInfo, error) {
+	rel, err := filepath.Rel(config.AppInfo.UserDataPath, filepath.Clean(filePath))
+	if err != nil {
+		return nil, nil, err
+	}
+	id, name, _ := strings.Cut(rel, string(filepath.Separator))
+	if _, err := strconv.Atoi(id); err != nil {
+		return nil, nil, err
+	}
+	root, err := os.OpenRoot(filepath.Join(config.AppInfo.UserDataPath, id))
+	if err != nil {
+		return nil, nil, err
+	}
+	defer root.Close()
+
+	// stat before open: opening a FIFO would block
+	info, err := root.Stat(name)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, nil, fs.ErrInvalid
+	}
+	f, err := root.Open(name)
+	return f, info, err
 }
 
 /**
@@ -619,7 +675,9 @@ func GetUserStatus(c *gin.Context) {
 		data["key"] = ""
 	} else {
 		key := uuid.NewV4().String()
+		registerLock.Lock()
 		service.UserRegisterHash[key] = key
+		registerLock.Unlock()
 		data["key"] = key
 		data["initialized"] = false
 	}
