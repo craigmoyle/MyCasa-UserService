@@ -6,7 +6,7 @@ User service handles users, login and tokens for CasaOS: registration of the fir
 
 ## Version
 
-v0.4.21, based on upstream tag `v0.4.8`. Release: [v0.4.21](https://github.com/craigmoyle/MyCasa-UserService/releases/tag/v0.4.21); asset `linux-amd64-casaos-user-service-v0.4.21.tar.gz` (with a `.sha256` file next to it). Earlier: v0.4.18 (dependency uplift).
+v0.4.22, based on upstream tag `v0.4.8`. Release: [v0.4.22](https://github.com/craigmoyle/MyCasa-UserService/releases/tag/v0.4.22); asset `linux-amd64-casaos-user-service-v0.4.22.tar.gz` (with a `.sha256` file next to it). Earlier: v0.4.18 (dependency uplift).
 
 ## What MyCasa changed
 
