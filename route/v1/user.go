@@ -9,7 +9,6 @@ import (
 	"image/png"
 	"io"
 	"io/fs"
-	"log"
 	"net/http"
 	url2 "net/url"
 	"os"
@@ -248,7 +247,8 @@ func PutUserAvatar(c *gin.Context) {
 	// 将字节数组转为图片
 	img, _, err := image.Decode(strings.NewReader(string(decodeData)))
 	if err != nil {
-		log.Fatal(err)
+		c.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.INVALID_PARAMS, Message: err.Error()})
+		return
 	}
 
 	ext := ".png"
