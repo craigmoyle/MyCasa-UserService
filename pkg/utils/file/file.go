@@ -4,6 +4,8 @@ import (
 	"io"
 	"os"
 	"path"
+	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -29,15 +31,32 @@ func IsNotExistMkDir(src string) error {
 	return nil
 }
 
-// MkDir create a directory
+// MkDir creates a directory only root can use (the database and per-user settings), tightening an existing one.
 func MkDir(src string) error {
-	err := os.MkdirAll(src, os.ModePerm)
+	if err := os.MkdirAll(src, 0o755); err != nil { // parents stay readable
+		return err
+	}
+	return os.Chmod(src, 0o700)
+}
+
+// PrivateFile creates an empty file only root can read, or tightens an existing one.
+func PrivateFile(path string) error {
+	f, err := os.OpenFile(path, os.O_RDONLY|os.O_CREATE, 0o600)
 	if err != nil {
 		return err
 	}
-	os.Chmod(src, 0o777)
+	f.Close()
+	return os.Chmod(path, 0o600)
+}
 
-	return nil
+// TightenUserDataDirs makes the per-user settings folders (named by user id) of an existing box private.
+func TightenUserDataDirs(root string) {
+	entries, _ := os.ReadDir(root)
+	for _, e := range entries {
+		if _, err := strconv.Atoi(e.Name()); err == nil && e.IsDir() { // IsDir is false for a symlink
+			os.Chmod(filepath.Join(root, e.Name()), 0o700)
+		}
+	}
 }
 
 // IsNotExistMkDir create a directory if it does not exist

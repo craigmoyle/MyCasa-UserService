@@ -10,6 +10,8 @@
 package sqlite
 
 import (
+	"log"
+	"os"
 	"time"
 
 	"github.com/IceWhaleTech/CasaOS-Common/utils/logger"
@@ -19,6 +21,7 @@ import (
 	"github.com/glebarez/sqlite"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
+	gormLogger "gorm.io/gorm/logger"
 )
 
 var gdb *gorm.DB
@@ -28,8 +31,20 @@ func GetDb(dbPath string) *gorm.DB {
 		return gdb
 	}
 
-	file.IsNotExistMkDir(dbPath)
-	db, err := gorm.Open(sqlite.Open(dbPath+"/user.db"), &gorm.Config{})
+	if err := file.MkDir(dbPath); err != nil {
+		logger.Error("failed to restrict db directory", zap.Any("error", err))
+	}
+	if err := file.PrivateFile(dbPath + "/user.db"); err != nil {
+		logger.Error("failed to restrict db file", zap.Any("error", err))
+	}
+	db, err := gorm.Open(sqlite.Open(dbPath+"/user.db"), &gorm.Config{
+		// gorm logs failed and slow statements; without this the password hash is printed with them.
+		Logger: gormLogger.New(log.New(os.Stdout, "\r\n", log.LstdFlags), gormLogger.Config{
+			SlowThreshold:        200 * time.Millisecond,
+			LogLevel:             gormLogger.Warn,
+			ParameterizedQueries: true,
+		}),
+	})
 	if err != nil {
 		panic(err)
 	}
