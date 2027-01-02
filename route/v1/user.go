@@ -30,7 +30,7 @@ import (
 	"github.com/IceWhaleTech/CasaOS-UserService/pkg/utils/encryption"
 	"github.com/IceWhaleTech/CasaOS-UserService/pkg/utils/file"
 	model2 "github.com/IceWhaleTech/CasaOS-UserService/service/model"
-	uuid "github.com/satori/go.uuid"
+	"github.com/google/uuid"
 	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
 	"golang.org/x/time/rate"
@@ -674,7 +674,7 @@ func GetUserStatus(c *gin.Context) {
 		data["initialized"] = true
 		data["key"] = ""
 	} else {
-		key := uuid.NewV4().String()
+		key := uuid.NewString()
 		registerLock.Lock()
 		service.UserRegisterHash[key] = key
 		registerLock.Unlock()
