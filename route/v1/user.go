@@ -316,8 +316,8 @@ func PutUserInfo(c *gin.Context) {
 	if len(json.Nickname) == 0 {
 		json.Nickname = user.Nickname
 	}
+	json.Password = "" // only the password route may change it
 	service.MyService.User().UpdateUser(json)
-	json.Password = ""
 	c.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: json})
 }
 
