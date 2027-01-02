@@ -73,7 +73,12 @@ func PostUserRegister(c *gin.Context) {
 
 	user := model2.UserDBModel{}
 	user.Username = username
-	user.Password = encryption.GetMD5ByStr(pwd)
+	hash, err := encryption.HashPassword(pwd)
+	if err != nil {
+		c.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.SERVICE_ERROR, Message: common_err.GetMsg(common_err.SERVICE_ERROR)})
+		return
+	}
+	user.Password = hash
 	user.Role = "admin"
 
 	user = service.MyService.User().CreateUser(user)
@@ -128,10 +133,19 @@ func PostUserLogin(c *gin.Context) {
 			model.Result{Success: common_err.USER_NOT_EXIST_OR_PWD_INVALID, Message: common_err.GetMsg(common_err.USER_NOT_EXIST_OR_PWD_INVALID)})
 		return
 	}
-	if user.Password != encryption.GetMD5ByStr(password) {
+	ok, legacy := encryption.CheckPassword(user.Password, password)
+	if !ok {
 		c.JSON(common_err.CLIENT_ERROR,
 			model.Result{Success: common_err.USER_NOT_EXIST_OR_PWD_INVALID, Message: common_err.GetMsg(common_err.USER_NOT_EXIST_OR_PWD_INVALID)})
 		return
+	}
+	if legacy {
+		if hash, err := encryption.HashPassword(password); err != nil {
+			logger.Error("failed to upgrade password hash", zap.Error(err))
+		} else {
+			user.Password = hash
+			service.MyService.User().UpdateUserPassword(user)
+		}
 	}
 
 	// clean limit
@@ -303,6 +317,7 @@ func PutUserInfo(c *gin.Context) {
 		json.Nickname = user.Nickname
 	}
 	service.MyService.User().UpdateUser(json)
+	json.Password = ""
 	c.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: json})
 }
 
@@ -329,11 +344,20 @@ func PutUserPassword(c *gin.Context) {
 			model.Result{Success: common_err.USER_NOT_EXIST, Message: common_err.GetMsg(common_err.USER_NOT_EXIST)})
 		return
 	}
-	if user.Password != encryption.GetMD5ByStr(oldPwd) {
+	if ok, _ := encryption.CheckPassword(user.Password, oldPwd); !ok {
 		c.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.PWD_INVALID_OLD, Message: common_err.GetMsg(common_err.PWD_INVALID_OLD)})
 		return
 	}
-	user.Password = encryption.GetMD5ByStr(pwd)
+	if len(pwd) < 6 {
+		c.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.PWD_IS_TOO_SIMPLE, Message: common_err.GetMsg(common_err.PWD_IS_TOO_SIMPLE)})
+		return
+	}
+	hash, err := encryption.HashPassword(pwd)
+	if err != nil {
+		c.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.SERVICE_ERROR, Message: common_err.GetMsg(common_err.SERVICE_ERROR)})
+		return
+	}
+	user.Password = hash
 	service.MyService.User().UpdateUserPassword(user)
 	user.Password = ""
 	c.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: user})

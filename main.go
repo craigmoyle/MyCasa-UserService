@@ -24,6 +24,7 @@ import (
 	"github.com/IceWhaleTech/CasaOS-UserService/pkg/config"
 	"github.com/IceWhaleTech/CasaOS-UserService/pkg/sqlite"
 	"github.com/IceWhaleTech/CasaOS-UserService/pkg/utils/encryption"
+	"github.com/IceWhaleTech/CasaOS-UserService/pkg/utils/file"
 	"github.com/IceWhaleTech/CasaOS-UserService/pkg/utils/random"
 	"github.com/IceWhaleTech/CasaOS-UserService/route"
 	"github.com/IceWhaleTech/CasaOS-UserService/service"
@@ -73,6 +74,7 @@ func init() {
 	}
 
 	sqliteDB := sqlite.GetDb(*dbFlag)
+	file.TightenUserDataDirs(config.AppInfo.UserDataPath)
 	service.MyService = service.NewService(sqliteDB, config.CommonInfo.RuntimePath)
 
 	if *resetUserFlag {
@@ -89,7 +91,12 @@ func init() {
 		}
 
 		password := random.RandomString(6, false)
-		userData.Password = encryption.GetMD5ByStr(password)
+		hash, err := encryption.HashPassword(password)
+		if err != nil {
+			fmt.Println("User reset failed:", err)
+			return
+		}
+		userData.Password = hash
 		service.MyService.User().UpdateUserPassword(userData)
 		fmt.Println("User reset successful")
 		fmt.Println("UserName:" + userData.Username)
