@@ -3,7 +3,6 @@ package route
 import (
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -18,59 +17,51 @@ import (
 )
 
 func EventListen() {
-	for i := 0; i < 1000; i++ {
-
-		messageBusUrl, err := external.GetMessageBusAddress(config.CommonInfo.RuntimePath)
-		if err != nil {
-			logger.Error("get message bus url error", zap.Any("err", err))
-			return
+	for {
+		if err := listenEvents(); err != nil {
+			logger.Error("message bus connection failed, reconnecting", zap.Error(err))
 		}
+		time.Sleep(5 * time.Second)
+	}
+}
 
-		wsURL := fmt.Sprintf("ws://%s/event/%s", strings.ReplaceAll(messageBusUrl, "http://", ""), "local-storage")
-		ws, err := websocket.Dial(wsURL, "", "http://localhost")
-		if err != nil {
-			logger.Error("connect websocket err"+strconv.Itoa(i), zap.Any("error", err))
-			time.Sleep(time.Second * 1)
+// listenEvents stores the events of one connection until it fails.
+func listenEvents() error {
+	// read again each time: the message bus gets a new port when it restarts
+	messageBusUrl, err := external.GetMessageBusAddress(config.CommonInfo.RuntimePath)
+	if err != nil {
+		return err
+	}
+
+	wsURL := fmt.Sprintf("ws://%s/event/%s", strings.ReplaceAll(messageBusUrl, "http://", ""), "local-storage")
+	ws, err := websocket.Dial(wsURL, "", "http://localhost")
+	if err != nil {
+		return err
+	}
+	defer ws.Close()
+
+	logger.Info("subscribed to", zap.Any("url", wsURL))
+
+	// a decoder on the stream reads whole events of any size, also ones split across frames
+	decoder := json.NewDecoder(ws)
+	for {
+		var event message_bus.Event
+		if err := decoder.Decode(&event); err != nil {
+			return err
+		}
+		if event.Uuid == nil || *event.Uuid == "" || event.Name == "local-storage:raid_status" {
 			continue
 		}
-		defer ws.Close()
-
-		logger.Info("subscribed to", zap.Any("url", wsURL))
-		for {
-
-			msg := make([]byte, 1024)
-			n, err := ws.Read(msg)
-			if err != nil {
-				logger.Error("err", zap.Any("err", err.Error()))
-			}
-
-			var event message_bus.Event
-
-			if err := json.Unmarshal(msg[:n], &event); err != nil {
-				logger.Error("err", zap.Any("err", err.Error()))
-			}
-			propertiesStr, err := json.Marshal(event.Properties)
-			if err != nil {
-				logger.Error("marshal error", zap.Any("err", err.Error()), zap.Any("event", event))
-				continue
-			}
-			model := model.EventModel{
-				SourceID:   event.SourceID,
-				Name:       event.Name,
-				Properties: string(propertiesStr),
-				UUID:       *event.Uuid,
-			}
-			if event.Name == "local-storage:raid_status" {
-				continue
-			}
-			service.MyService.Event().CreateEvemt(model)
-			// logger.Info("info", zap.Any("写入信息1", model))
-			// output, err := json.MarshalIndent(event, "", "  ")
-			// if err != nil {
-			// 	logger.Error("err", zap.Any("err", err.Error()))
-			// }
-			// logger.Info("info", zap.Any("写入信息", string(output)))
+		propertiesStr, err := json.Marshal(event.Properties)
+		if err != nil {
+			logger.Error("marshal error", zap.Any("err", err.Error()), zap.Any("event", event))
+			continue
 		}
+		service.MyService.Event().CreateEvemt(model.EventModel{
+			SourceID:   event.SourceID,
+			Name:       event.Name,
+			Properties: string(propertiesStr),
+			UUID:       *event.Uuid,
+		})
 	}
-	logger.Error("error when try to connect to message bus")
 }

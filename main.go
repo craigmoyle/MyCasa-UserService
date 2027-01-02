@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	_ "embed"
 	"flag"
 	"fmt"
@@ -25,7 +26,6 @@ import (
 	"github.com/IceWhaleTech/CasaOS-UserService/pkg/sqlite"
 	"github.com/IceWhaleTech/CasaOS-UserService/pkg/utils/encryption"
 	"github.com/IceWhaleTech/CasaOS-UserService/pkg/utils/file"
-	"github.com/IceWhaleTech/CasaOS-UserService/pkg/utils/random"
 	"github.com/IceWhaleTech/CasaOS-UserService/route"
 	"github.com/IceWhaleTech/CasaOS-UserService/service"
 	"github.com/coreos/go-systemd/daemon"
@@ -80,27 +80,28 @@ func init() {
 	if *resetUserFlag {
 		if userFlag == nil || len(*userFlag) == 0 {
 			fmt.Println("user is empty")
-			return
+			os.Exit(1)
 		}
 
 		userData := service.MyService.User().GetUserAllInfoByName(*userFlag)
 
 		if userData.Id == 0 {
 			fmt.Println("user not exist")
-			return
+			os.Exit(1)
 		}
 
-		password := random.RandomString(6, false)
+		password := rand.Text()[:16]
 		hash, err := encryption.HashPassword(password)
 		if err != nil {
 			fmt.Println("User reset failed:", err)
-			return
+			os.Exit(1)
 		}
 		userData.Password = hash
 		service.MyService.User().UpdateUserPassword(userData)
 		fmt.Println("User reset successful")
 		fmt.Println("UserName:" + userData.Username)
 		fmt.Println("Password:" + password)
+		os.Exit(0) // a one-shot command: do not start a second server
 	}
 }
 

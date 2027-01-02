@@ -1,19 +1,18 @@
 package route
 
 import (
-	"crypto/ecdsa"
 	"os"
 
 	"github.com/IceWhaleTech/CasaOS-Common/middleware"
-	"github.com/IceWhaleTech/CasaOS-Common/utils/jwt"
 	v1 "github.com/IceWhaleTech/CasaOS-UserService/route/v1"
-	"github.com/IceWhaleTech/CasaOS-UserService/service"
 	"github.com/gin-contrib/gzip"
 	"github.com/gin-gonic/gin"
 )
 
 func InitRouter() *gin.Engine {
 	r := gin.New()
+	// The gateway proxies from loopback and appends the client to X-Forwarded-For; ClientIP (login limit) trusts nothing else.
+	_ = r.SetTrustedProxies([]string{"127.0.0.1", "::1"}) // cannot fail: constant, valid addresses
 	r.Use(ginLogger(logOutput), gin.Recovery())
 	r.Use(middleware.Cors())
 	// r.Use(middleware.WriteLog())
@@ -36,12 +35,7 @@ func InitRouter() *gin.Engine {
 
 	v1Group := r.Group("/v1")
 
-	v1Group.Use(jwt.JWT(
-		func() (*ecdsa.PublicKey, error) {
-			_, publicKey := service.MyService.User().GetKeyPair()
-			return publicKey, nil
-		},
-	))
+	v1Group.Use(requireAccessToken)
 	{
 		v1UsersGroup := v1Group.Group("/users")
 		v1UsersGroup.Use()

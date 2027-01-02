@@ -1,16 +1,13 @@
 package route
 
 import (
-	"crypto/ecdsa"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
-	"github.com/IceWhaleTech/CasaOS-Common/utils/jwt"
 	codegen "github.com/IceWhaleTech/CasaOS-UserService/codegen/user_service"
 	v2 "github.com/IceWhaleTech/CasaOS-UserService/route/v2"
-	"github.com/IceWhaleTech/CasaOS-UserService/service"
 	"github.com/deepmap/oapi-codegen/pkg/middleware"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
@@ -70,13 +67,8 @@ func InitV2Router() http.Handler {
 			return c.RealIP() == "::1" || c.RealIP() == "127.0.0.1"
 		},
 		ParseTokenFunc: func(c echo.Context, token string) (interface{}, error) {
-			valid, claims, err := jwt.Validate(
-				token,
-				func() (*ecdsa.PublicKey, error) {
-					_, publicKey := service.MyService.User().GetKeyPair()
-					return publicKey, nil
-				})
-			if err != nil || !valid {
+			claims, err := accessClaims(token)
+			if err != nil {
 				return nil, echo.ErrUnauthorized
 			}
 
