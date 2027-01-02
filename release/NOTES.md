@@ -7,6 +7,10 @@
 
 # MyCasa-UserService v0.4.18 (security release, based on v0.4.8)
 
+## v0.4.21
+
+Private data folders, stronger password storage, account-only shares and UI fixes.
+
 ## v0.4.20
 
 Redundant code removed: nothing you used changes.
